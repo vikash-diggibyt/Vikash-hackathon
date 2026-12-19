@@ -1,0 +1,23 @@
+command:
+  - uvicorn
+  - server:app
+  - --host
+  - 0.0.0.0
+  - --port
+  - "8000"
+
+env:
+  - name: STORE_BACKEND
+    value: databricks
+  - name: UC_CATALOG
+    value: diggibyte_ai_day_hackathon
+  - name: UC_SCHEMA
+    value: default
+  - name: UC_TABLE_PREFIX
+    value: vk_returns_
+  - name: DATABRICKS_WAREHOUSE_ID
+    valueFrom: sql-warehouse
+  - name: DATABRICKS_MODEL
+    value: system.ai.claude-haiku-5-5
+  - name: DATABRICKS_ORG_ID
+    value: "7474644116043573"

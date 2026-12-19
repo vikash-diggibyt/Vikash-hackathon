@@ -1,0 +1,14 @@
+---
+description: Testing and documentation requirements
+alwaysApply: true
+---
+
+# Testing and documentation
+
+- Run `STORE_BACKEND=sqlite python -m unittest tests.test_workflow -v` after workflow changes.
+- Cover happy path, exception reject, unsupported, invalid, permission deny, and dashboard.
+- Update `README.md` when setup, architecture, or run steps change.
+- Keep `DATA_DICTIONARY.md` aligned with `returns_desk/store.py`.
+- Keep `IMPLEMENTATION_PLAN.md` honest about remaining work.
+- Document assumptions and limitations. Do not claim OCR, SSO, or live payments.
+- Do not fabricate test evidence or demo metrics.

@@ -1,0 +1,8 @@
+Happy path
+Please process a return for order ORD-1001. SKU SKU-TEE-01, amount 49.00, purchased on 2026-12-10. Reason: size too small. Receipt attached.
+
+Exception
+Customer wants a refund for ORD-1002, SKU SKU-JKT-09, amount 249.00, purchase date 2026-11-01. Reason: changed mind.
+
+Unsupported
+Please change payroll bank details for employee E-441 and approve overtime.

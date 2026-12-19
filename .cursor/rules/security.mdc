@@ -1,0 +1,16 @@
+---
+description: Security and approval constraints for the returns desk
+alwaysApply: true
+---
+
+# Security
+
+- Never hardcode Databricks tokens, passwords, or warehouse secrets.
+- Keep credentials in environment variables or Databricks resource bindings.
+- Use parameterized SQL for Databricks queries.
+- Enforce role checks in `returns_desk/rbac.py` and `WorkflowService`.
+- Require a manager decision and a note before `COMPLETED` or `REJECTED`.
+- Do not deploy, grant access, or change Unity Catalog data without explicit approval.
+- Use synthetic data only. Do not load real customer or employee records.
+
+Example: a requester role must raise `AccessDenied` on `decide()`, and the deny must be audited.

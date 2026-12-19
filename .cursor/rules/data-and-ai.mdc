@@ -1,0 +1,17 @@
+---
+description: Data quality and grounded AI rules for returns cases
+alwaysApply: true
+---
+
+# Data and AI
+
+- Keep original request text and extraction notes.
+- If fields or the order are missing, set `NEEDS_INFO`. Do not invent values.
+- If the request is not a return, set `UNSUPPORTED`.
+- Risk scores, flags, and dashboard numbers must come from `scoring.py` or stored cases.
+- The LLM may summarise and suggest an allowed action only.
+- Ground the prompt in retrieved order, policy, and score context.
+- If the model fails, use the deterministic fallback and record `ai_source`.
+- The LLM must never approve a refund or override RBAC.
+
+Allowed actions: `CONFIRM_STANDARD_RETURN`, `ROUTE_TO_MANAGER`, `REQUEST_MORE_INFO`, `DECLINE_UNSUPPORTED`.

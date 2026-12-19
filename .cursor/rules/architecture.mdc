@@ -1,0 +1,17 @@
+---
+description: Preserve the Retail Returns Exception Desk architecture
+alwaysApply: true
+---
+
+# Architecture
+
+This workspace is a Python Streamlit Databricks App for retail returns.
+
+- Inspect the repository before assuming a stack.
+- Keep `app.py` as the UI and `returns_desk/` as the service layer.
+- Preserve submit, case queue, approval, audit, and dashboard behaviour.
+- Do not rebuild the app as React, Express, SCADA, or a second chatbot.
+- Do not add factory pages or temperature forecasting here.
+- Prefer the smallest change that keeps one complete journey working.
+
+See `PROJECT_ARCHITECTURE.md` for the current layout.
