@@ -112,10 +112,15 @@ export function DashboardPage({ data, loading, roleMeta, biDashboardUrl, biDashb
 
   const allRows = useMemo(() => data?.rows || [], [data])
 
-  const availableStores = useMemo(
-    () => [...new Set(allRows.map((r) => r.store_id).filter(Boolean))].sort(),
-    [allRows]
-  )
+  const availableStores = useMemo(() => {
+    const counts = {}
+    for (const r of allRows) {
+      if (r.store_id) counts[r.store_id] = (counts[r.store_id] || 0) + 1
+    }
+    return Object.entries(counts)
+      .map(([id, count]) => ({ id, count }))
+      .sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }))
+  }, [allRows])
 
   const filteredRows = useMemo(() => {
     return allRows.filter((r) => {
@@ -277,10 +282,14 @@ export function DashboardPage({ data, loading, roleMeta, biDashboardUrl, biDashb
     fill: p === 'P1' ? '#EF4444' : p === 'P2' ? '#F59E0B' : '#94A3B8',
   }))
 
-  const storeChart = Object.entries(stats.byStore).map(([store, value]) => ({
-    name: store,
-    value,
-  }))
+  const allStoreChart = Object.entries(stats.byStore)
+    .map(([store, value]) => ({
+      name: store,
+      value,
+    }))
+    .sort((a, b) => b.value - a.value)
+  const storeChart = allStoreChart.slice(0, 8)
+  const hiddenStoreCount = Math.max(0, allStoreChart.length - storeChart.length)
 
   const bottleneckClear = stats.bottleneck === 'CLEAR'
   const attentionRows = [...filteredRows]
@@ -415,74 +424,100 @@ export function DashboardPage({ data, loading, roleMeta, biDashboardUrl, biDashb
         </div>
       </motion.div>
 
-      {/* Interactive Cross-Filter Toolbar + Auto Insight */}
+      {/* Interactive Cross-Filter Toolbar + Full-Width Auto Insight */}
       <motion.div
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.08, duration: 0.35 }}
-        className="card-surface p-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between"
+        className="card-surface p-4 space-y-3"
       >
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            <SlidersHorizontal className="h-3.5 w-3.5" />
-            Quick Filter
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 whitespace-nowrap">
+              <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
+              Quick Filter
+            </span>
+
+            {/* Scalable Store Selector: dropdown when > 5 stores, pills when compact */}
+            {availableStores.length > 5 ? (
+              <div className="relative inline-flex items-center">
+                <select
+                  value={storeFilter}
+                  onChange={(e) => setStoreFilter(e.target.value)}
+                  aria-label="Filter by store"
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 pr-8 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/15"
+                >
+                  <option value="ALL">
+                    All Stores ({availableStores.length} stores · {allRows.length} cases)
+                  </option>
+                  {availableStores.map((st) => (
+                    <option key={st.id} value={st.id}>
+                      Store {st.id} ({st.count} cases)
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <div className="inline-flex flex-wrap rounded-xl bg-slate-100 p-0.5">
+                {[{ id: 'ALL', count: allRows.length }, ...availableStores].map((st) => {
+                  const active = storeFilter === st.id
+                  return (
+                    <button
+                      key={st.id}
+                      onClick={() => setStoreFilter(st.id)}
+                      className={`relative rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                        active ? 'text-white' : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="bi-store-pill"
+                          transition={{ type: 'spring', stiffness: 450, damping: 32 }}
+                          className="absolute inset-0 rounded-lg bg-slate-900"
+                        />
+                      )}
+                      <span className="relative z-10">{st.id === 'ALL' ? 'All Stores' : `Store ${st.id}`}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+
+            {/* Priority Toggle */}
+            <div className="inline-flex rounded-xl bg-slate-100 p-0.5">
+              {['ALL', 'P1', 'P2', 'P3'].map((p) => {
+                const active = priorityFilter === p
+                return (
+                  <button
+                    key={p}
+                    onClick={() => setPriorityFilter(p)}
+                    className={`relative rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                      active ? 'text-white' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="bi-prio-pill"
+                        transition={{ type: 'spring', stiffness: 450, damping: 32 }}
+                        className="absolute inset-0 rounded-lg bg-indigo-600"
+                      />
+                    )}
+                    <span className="relative z-10">{p === 'ALL' ? 'All Priority' : p}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          <span className="text-[11px] font-semibold text-slate-400 tabular-nums whitespace-nowrap">
+            Showing {filteredRows.length} of {allRows.length} cases
           </span>
-
-          {/* Store Toggle */}
-          <div className="inline-flex rounded-xl bg-slate-100 p-0.5">
-            {['ALL', ...availableStores].map((st) => {
-              const active = storeFilter === st
-              return (
-                <button
-                  key={st}
-                  onClick={() => setStoreFilter(st)}
-                  className={`relative rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                    active ? 'text-white' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="bi-store-pill"
-                      transition={{ type: 'spring', stiffness: 450, damping: 32 }}
-                      className="absolute inset-0 rounded-lg bg-slate-900"
-                    />
-                  )}
-                  <span className="relative z-10">{st === 'ALL' ? 'All Stores' : `Store ${st}`}</span>
-                </button>
-              )
-            })}
-          </div>
-
-          {/* Priority Toggle */}
-          <div className="inline-flex rounded-xl bg-slate-100 p-0.5">
-            {['ALL', 'P1', 'P2', 'P3'].map((p) => {
-              const active = priorityFilter === p
-              return (
-                <button
-                  key={p}
-                  onClick={() => setPriorityFilter(p)}
-                  className={`relative rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                    active ? 'text-white' : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="bi-prio-pill"
-                      transition={{ type: 'spring', stiffness: 450, damping: 32 }}
-                      className="absolute inset-0 rounded-lg bg-indigo-600"
-                    />
-                  )}
-                  <span className="relative z-10">{p === 'ALL' ? 'All Priority' : p}</span>
-                </button>
-              )
-            })}
-          </div>
         </div>
 
-        {/* Live Plain-English Insight */}
-        <div className="flex items-center gap-2 rounded-xl bg-indigo-50/70 border border-indigo-100 px-3.5 py-2 text-xs text-indigo-900">
+        {/* Full-Width Live Plain-English Insight (never squished!) */}
+        <div className="flex items-center gap-2.5 rounded-xl bg-indigo-50/70 border border-indigo-100 px-3.5 py-2.5 text-xs text-indigo-900 w-full">
           <Lightbulb className="h-4 w-4 text-amber-500 shrink-0" />
-          <span className="leading-snug">{insightText}</span>
+          <span className="leading-relaxed">{insightText}</span>
         </div>
       </motion.div>
 
@@ -923,20 +958,26 @@ export function DashboardPage({ data, loading, roleMeta, biDashboardUrl, biDashb
             className="card-surface p-6"
           >
             <div className="mb-4">
-              <h2 className="text-sm font-bold text-slate-900">Volume by Store</h2>
-              <p className="text-xs text-slate-400">Click bar to filter store</p>
+              <h2 className="text-sm font-bold text-slate-900">
+                {hiddenStoreCount > 0 ? 'Top 8 Stores by Volume' : 'Volume by Store'}
+              </h2>
+              <p className="text-xs text-slate-400">
+                {hiddenStoreCount > 0
+                  ? `+${hiddenStoreCount} more stores in dropdown above`
+                  : 'Click bar to filter store'}
+              </p>
             </div>
             <div className="h-56">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={storeChart} margin={{ top: 8, right: 8, left: -24, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
-                  <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false} />
+                  <XAxis dataKey="name" tick={{ fontSize: 10, fill: '#64748B' }} axisLine={false} tickLine={false} interval={0} />
                   <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#64748B' }} axisLine={false} tickLine={false} />
                   <Tooltip contentStyle={{ borderRadius: 12, border: '1px solid #E2E8F0', fontSize: 12 }} />
                   <Bar
                     dataKey="value"
                     radius={[10, 10, 0, 0]}
-                    maxBarSize={44}
+                    maxBarSize={40}
                     animationDuration={650}
                     onClick={(entry) => {
                       if (entry?.name) setStoreFilter((s) => (s === entry.name ? 'ALL' : entry.name))
