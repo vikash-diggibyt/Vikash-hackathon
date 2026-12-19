@@ -93,7 +93,7 @@ Source repository: [https://github.com/vikash-diggibyt/Vikash-hackathon](https:/
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
 | `.github/workflows/ci.yml` | Push or pull request to `main` | Runs unit tests and builds the React frontend |
-| `.github/workflows/deploy-prod.yml` | Push to `main`, or **Actions → Deploy production → Run workflow** | Tests, builds, syncs source to Databricks, and deploys `vikash-hackathon` |
+| `.github/workflows/deploy-prod.yml` | **Actions → Deploy production → Run workflow**, or a push to `main` after secrets exist | Tests, builds, syncs source to Databricks, and deploys `vikash-hackathon`. A push is skipped until `DATABRICKS_HOST` is set. |
 
 Add these GitHub Actions secrets before the first production deploy:
 

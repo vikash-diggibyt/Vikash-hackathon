@@ -10,8 +10,37 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      deploy: ${{ steps.decide.outputs.deploy }}
+    steps:
+      - name: Decide whether production deploy should run
+        id: decide
+        env:
+          DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+          DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}
+          DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+        run: |
+          if [ -z "${DATABRICKS_HOST}" ]; then
+            if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+              echo "Add repository secret DATABRICKS_HOST before a manual production deploy." >&2
+              exit 1
+            fi
+            echo "DATABRICKS_HOST is not set. Skipping production deploy on this push."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "${DATABRICKS_TOKEN}" ] && { [ -z "${DATABRICKS_CLIENT_ID}" ] || [ -z "${DATABRICKS_CLIENT_SECRET}" ]; }; then
+            echo "Add DATABRICKS_TOKEN, or DATABRICKS_CLIENT_ID and DATABRICKS_CLIENT_SECRET." >&2
+            exit 1
+          fi
+          echo "deploy=true" >> "$GITHUB_OUTPUT"
+
   deploy:
-    if: github.event_name == 'workflow_dispatch' || secrets.DATABRICKS_HOST != ''
+    needs: gate
+    if: needs.gate.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     environment: production
     steps:
@@ -49,16 +78,7 @@ jobs:
           DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
           DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}
           DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
-        run: |
-          if [ -z "${DATABRICKS_HOST}" ]; then
-            echo "Add repository secret DATABRICKS_HOST." >&2
-            exit 1
-          fi
-          if [ -z "${DATABRICKS_TOKEN}" ] && { [ -z "${DATABRICKS_CLIENT_ID}" ] || [ -z "${DATABRICKS_CLIENT_SECRET}" ]; }; then
-            echo "Add DATABRICKS_TOKEN, or DATABRICKS_CLIENT_ID and DATABRICKS_CLIENT_SECRET." >&2
-            exit 1
-          fi
-          databricks current-user me
+        run: databricks current-user me
 
       - name: Sync source and deploy app
         env:
