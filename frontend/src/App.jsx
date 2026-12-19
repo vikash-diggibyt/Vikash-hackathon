@@ -11,6 +11,7 @@ import { ReferencePage } from './pages/ReferencePage'
 import { AuditPage } from './pages/AuditPage'
 
 const SESSION_KEY = 'returnflow_session_v1'
+const PAGE_KEY = 'returnflow_active_page_v1'
 
 function loadSession() {
   try {
@@ -21,11 +22,29 @@ function loadSession() {
   }
 }
 
+function loadSavedPage() {
+  try {
+    const saved = sessionStorage.getItem(PAGE_KEY)
+    if (saved && ['dashboard', 'submit', 'queue', 'reference', 'audit'].includes(saved)) {
+      return saved
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null
+}
+
+function defaultPageForRole(rm) {
+  if (rm?.can_dashboard) return 'dashboard'
+  if (rm?.can_submit) return 'submit'
+  return 'queue'
+}
+
 export default function App() {
   const [meta, setMeta] = useState(null)
   const [session, setSession] = useState(loadSession) // { email, role } | null
   const [authInitialEmail, setAuthInitialEmail] = useState('')
-  const [activePage, setActivePage] = useState('dashboard')
+  const [activePage, setActivePage] = useState(() => loadSavedPage() || 'queue')
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
 
   const [cases, setCases] = useState([])
@@ -104,7 +123,17 @@ export default function App() {
     }
   }, [])
 
-  // Load role-scoped data when authenticated session changes
+  // Persist active page across reloads (skip transient case_detail)
+  useEffect(() => {
+    if (!session?.role || activePage === 'case_detail') return
+    try {
+      sessionStorage.setItem(PAGE_KEY, activePage)
+    } catch {
+      // ignore storage errors
+    }
+  }, [activePage, session?.role])
+
+  // Load role-scoped data & ensure activePage is permitted for this role
   useEffect(() => {
     if (!meta || !session?.role) return
     const targetRole = session.role
@@ -116,6 +145,11 @@ export default function App() {
     } else {
       setDashboardData(null)
     }
+    setActivePage((prev) => {
+      if (prev === 'dashboard' && !rm?.can_dashboard) return defaultPageForRole(rm)
+      if (prev === 'submit' && !rm?.can_submit) return defaultPageForRole(rm)
+      return prev
+    })
   }, [session?.role, meta, loadCases, loadDashboard, loadAudit])
 
   function handleAuthComplete({ email, role: chosenRole }) {
@@ -129,12 +163,12 @@ export default function App() {
       // ignore storage errors
     }
     const rm = meta?.roles?.find((r) => r.key === chosenRole)
-    if (rm?.can_dashboard) {
-      setActivePage('dashboard')
-    } else if (rm?.can_submit) {
-      setActivePage('submit')
-    } else {
-      setActivePage('queue')
+    const landing = defaultPageForRole(rm)
+    setActivePage(landing)
+    try {
+      sessionStorage.setItem(PAGE_KEY, landing)
+    } catch {
+      // ignore storage errors
     }
     notify('success', `Welcome, ${rm?.label || chosenRole}`)
   }
@@ -146,6 +180,7 @@ export default function App() {
     setMobileNavOpen(false)
     try {
       sessionStorage.removeItem(SESSION_KEY)
+      sessionStorage.removeItem(PAGE_KEY)
     } catch {
       // ignore
     }
@@ -158,6 +193,7 @@ export default function App() {
     setMobileNavOpen(false)
     try {
       sessionStorage.removeItem(SESSION_KEY)
+      sessionStorage.removeItem(PAGE_KEY)
     } catch {
       // ignore
     }
@@ -222,6 +258,14 @@ export default function App() {
     )
   }
 
+  // Compute safe page so restricted screens never even flash during reload
+  const effectivePage =
+    activePage === 'dashboard' && roleMeta && !roleMeta.can_dashboard
+      ? defaultPageForRole(roleMeta)
+      : activePage === 'submit' && roleMeta && !roleMeta.can_submit
+        ? defaultPageForRole(roleMeta)
+        : activePage
+
   const pendingCount = cases.filter((c) => c.status === 'PENDING_APPROVAL').length
 
   return (
@@ -229,7 +273,7 @@ export default function App() {
       {/* Desktop Sidebar */}
       <div className="hidden lg:block sticky top-0 h-screen overflow-y-auto">
         <Sidebar
-          activePage={activePage}
+          activePage={effectivePage}
           onNavigate={(p) => {
             setActivePage(p)
             window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -250,7 +294,7 @@ export default function App() {
           <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={() => setMobileNavOpen(false)} />
           <div className="relative z-10 h-full overflow-y-auto">
             <Sidebar
-              activePage={activePage}
+              activePage={effectivePage}
               onNavigate={(p) => {
                 setActivePage(p)
                 setMobileNavOpen(false)
@@ -282,13 +326,13 @@ export default function App() {
               <span className="font-bold text-slate-900">ReturnFlow</span>
               <span className="text-slate-300">/</span>
               <span className="capitalize font-medium text-slate-600">
-                {activePage === 'case_detail'
+                {effectivePage === 'case_detail'
                   ? selectedCase?.request_id || 'Case Detail'
-                  : activePage === 'reference'
+                  : effectivePage === 'reference'
                     ? 'ERP & Policies'
-                    : activePage === 'dashboard'
+                    : effectivePage === 'dashboard'
                       ? 'Operations BI'
-                      : activePage.replace('_', ' ')}
+                      : effectivePage.replace('_', ' ')}
               </span>
             </div>
           </div>
@@ -309,7 +353,7 @@ export default function App() {
 
         {/* Page Body */}
         <main className="flex-1 px-5 py-6 lg:px-8 lg:py-7 max-w-[1440px] w-full mx-auto">
-          {activePage === 'dashboard' && (
+          {effectivePage === 'dashboard' && (
             <DashboardPage
               data={dashboardData}
               loading={dashboardLoading}
@@ -319,7 +363,7 @@ export default function App() {
             />
           )}
 
-          {activePage === 'submit' && (
+          {effectivePage === 'submit' && (
             <SubmitPage
               role={role}
               roleMeta={roleMeta}
@@ -332,7 +376,7 @@ export default function App() {
             />
           )}
 
-          {activePage === 'queue' && (
+          {effectivePage === 'queue' && (
             <QueuePage
               cases={cases}
               loading={casesLoading}
@@ -343,7 +387,7 @@ export default function App() {
             />
           )}
 
-          {activePage === 'case_detail' && (
+          {effectivePage === 'case_detail' && (
             <CaseDetailPage
               caseData={selectedCase}
               role={role}
@@ -357,7 +401,7 @@ export default function App() {
             />
           )}
 
-          {activePage === 'reference' && (
+          {effectivePage === 'reference' && (
             <ReferencePage
               orders={orders}
               policies={policies}
@@ -367,7 +411,7 @@ export default function App() {
             />
           )}
 
-          {activePage === 'audit' && (
+          {effectivePage === 'audit' && (
             <AuditPage
               events={auditEvents}
               loading={auditLoading}

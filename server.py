@@ -254,6 +254,23 @@ def dashboard(x_role: Optional[str] = Header(default=None)) -> Dict[str, Any]:
 
 DIST_DIR = Path(__file__).parent / "frontend" / "dist"
 
+
+@app.get("/favicon.svg")
+def favicon_svg():
+    icon = DIST_DIR / "favicon.svg"
+    if icon.is_file():
+        return FileResponse(str(icon), media_type="image/svg+xml")
+    return JSONResponse(status_code=404, content={"detail": "Not found"})
+
+
+@app.get("/favicon.ico")
+def favicon_ico():
+    icon = DIST_DIR / "favicon.svg"
+    if icon.is_file():
+        return FileResponse(str(icon), media_type="image/svg+xml")
+    return JSONResponse(status_code=404, content={"detail": "Not found"})
+
+
 if (DIST_DIR / "assets").exists():
     app.mount("/assets", StaticFiles(directory=str(DIST_DIR / "assets")), name="assets")
 
