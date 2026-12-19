@@ -106,7 +106,7 @@ Add these GitHub Actions secrets before the first production deploy:
 
 The deploy identity needs write access to `/Workspace/Users/vikash.kumar@diggibyte.com/returns-desk` and `CAN MANAGE` on the Databricks App. The pipeline does not create catalogs, grant Unity Catalog privileges, or change warehouse bindings.
 
-Deployed tables live in `diggibyte_ai_day_hackathon.default` with prefix `vk_returns_` because the app service principal could not receive `USE CATALOG` on the Terraform-managed `vikash_kumar` catalog. Grants are in [scripts/grant_app_access.sql](scripts/grant_app_access.sql) and seed SQL is in [scripts/seed_hackathon_tables.sql](scripts/seed_hackathon_tables.sql).
+Deployed tables live in `diggibyte_ai_day_hackathon.default` with prefix `vk_returns_` because the app service principal could not receive `USE CATALOG` on the Terraform-managed `vikash_kumar` catalog. Grants are in [scripts/grant_app_access.sql](scripts/grant_app_access.sql) and seed SQL is in [scripts/seed_hackathon_tables.sql](scripts/seed_hackathon_tables.sql). To load at least 500 synthetic rows into each deployed table without deleting live cases, run `python scripts/load_demo_volume.py --profile diggibyte-hackathon`.
 
 ## Tests
 

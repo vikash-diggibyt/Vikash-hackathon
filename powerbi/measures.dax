@@ -1,0 +1,75 @@
+// ReturnFlow — Power BI DAX Measures Pack
+// Table target: Cases_BI (created from diggibyte_ai_day_hackathon.default.vk_returns_vw_cases_bi)
+
+Total Cases =
+COUNTROWS ( 'Cases_BI' )
+
+Pending Approval =
+SUM ( 'Cases_BI'[is_pending_approval] )
+
+Completed Cases =
+SUM ( 'Cases_BI'[is_completed] )
+
+Rejected Cases =
+SUM ( 'Cases_BI'[is_rejected] )
+
+Needs Info Cases =
+SUM ( 'Cases_BI'[is_needs_info] )
+
+Unsupported Blocked =
+SUM ( 'Cases_BI'[is_unsupported] )
+
+Exception Cases =
+SUM ( 'Cases_BI'[is_exception] )
+
+Exception Rate % =
+DIVIDE ( [Exception Cases], [Total Cases], 0 )
+
+Approval Rate % =
+DIVIDE ( [Completed Cases], [Completed Cases] + [Rejected Cases], 0 )
+
+Avg Turnaround (Hrs) =
+AVERAGE ( 'Cases_BI'[turnaround_hours] )
+
+Avg Risk Score =
+AVERAGE ( 'Cases_BI'[risk_score] )
+
+Est Hours Saved =
+SUM ( 'Cases_BI'[est_hours_saved] )
+
+Total Requested Refund $ =
+SUM ( 'Cases_BI'[requested_amount] )
+
+Approved Refund $ =
+CALCULATE ( SUM ( 'Cases_BI'[requested_amount] ), 'Cases_BI'[status] = "COMPLETED" )
+
+Active Bottleneck =
+VAR PendingCnt = [Pending Approval]
+VAR NeedsInfoCnt = [Needs Info Cases]
+RETURN
+    IF (
+        PendingCnt = 0 && NeedsInfoCnt = 0,
+        "CLEAR",
+        IF ( PendingCnt >= NeedsInfoCnt, "PENDING_APPROVAL", "NEEDS_INFO" )
+    )
+
+Flag Count =
+COUNTROWS ( 'Exception_Flags_BI' )
+
+Audit Event Count =
+COUNTROWS ( 'Audit_BI' )
+
+SLA Within 24h % =
+VAR Decided =
+    CALCULATE (
+        COUNTROWS ( 'Cases_BI' ),
+        'Cases_BI'[status] IN { "COMPLETED", "REJECTED" }
+    )
+VAR Fast =
+    CALCULATE (
+        COUNTROWS ( 'Cases_BI' ),
+        'Cases_BI'[status] IN { "COMPLETED", "REJECTED" },
+        'Cases_BI'[turnaround_hours] <= 24
+    )
+RETURN
+    DIVIDE ( Fast, Decided, 0 )

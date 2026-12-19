@@ -15,6 +15,9 @@ import {
   UserCheck,
   Building2,
   Lock,
+  ShieldAlert,
+  BadgeCheck,
+  LogIn,
 } from 'lucide-react'
 import { initials } from '../utils'
 
@@ -60,16 +63,24 @@ const FEATURES = [
   { icon: ShieldCheck, title: 'Role-Aware Audit Trail', desc: 'Every view, AI output, and approval logged for full traceability' },
 ]
 
-export function AuthGate({ meta, initialEmail, onComplete }) {
-  const [step, setStep] = useState(initialEmail ? 'role' : 'login')
-  const [email, setEmail] = useState(initialEmail || 'vikash.kumar@diggibyte.com')
+export function AuthGate({ meta, authUser, signedOut, onReenterSso, onComplete }) {
+  const ssoRequired = Boolean(authUser?.sso_required)
+  const ssoAuthenticated = Boolean(authUser?.authenticated && authUser?.email)
+
+  // In Databricks SSO mode, NEVER allow free-text email entry.
+  const [step, setStep] = useState(ssoRequired || ssoAuthenticated ? 'role' : 'login')
+  const [email, setEmail] = useState(
+    ssoAuthenticated ? authUser.email : 'vikash.kumar@diggibyte.com'
+  )
   const [emailError, setEmailError] = useState('')
   const [selectedRole, setSelectedRole] = useState(meta?.roles?.[0]?.key || 'ops_manager')
 
   const roles = meta?.roles || []
+  const verifiedEmail = ssoAuthenticated ? authUser.email : email.trim()
 
-  function handleLoginSubmit(e) {
+  function handleLocalLoginSubmit(e) {
     e.preventDefault()
+    if (ssoRequired) return
     const clean = email.trim()
     if (!clean || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
       setEmailError('Please enter a valid work email address.')
@@ -81,18 +92,20 @@ export function AuthGate({ meta, initialEmail, onComplete }) {
 
   function handleEnter() {
     if (!selectedRole) return
-    onComplete({ email: email.trim(), role: selectedRole })
+    if (ssoRequired && !ssoAuthenticated) return
+    onComplete({ email: verifiedEmail, role: selectedRole })
   }
+
+  // Case 1: Production Databricks SSO required, but request has no verified SSO identity header
+  const ssoBlocked = ssoRequired && !ssoAuthenticated
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-[#F4F5F9]">
       {/* Left Brand Hero */}
       <div className="relative lg:w-[46%] xl:w-[44%] auth-mesh text-white p-8 lg:p-12 xl:p-14 flex flex-col justify-between overflow-hidden">
-        {/* Animated Aurora Orbs */}
         <div className="pointer-events-none absolute -top-20 -left-16 h-72 w-72 rounded-full bg-indigo-500/25 blur-3xl animate-float-slow" />
         <div className="pointer-events-none absolute -bottom-24 right-0 h-80 w-80 rounded-full bg-violet-500/20 blur-3xl animate-float-slower" />
 
-        {/* Logo */}
         <div className="relative z-10 flex items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 shadow-lg shadow-indigo-500/35 ring-1 ring-white/15">
             <Layers className="h-5 w-5 text-white" />
@@ -103,12 +116,11 @@ export function AuthGate({ meta, initialEmail, onComplete }) {
           </div>
         </div>
 
-        {/* Pitch & Pipeline */}
         <div className="relative z-10 my-10 lg:my-0 space-y-8">
           <div className="space-y-4">
             <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-[11px] font-semibold text-indigo-100 ring-1 ring-white/15 backdrop-blur-sm">
               <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-              Enterprise Retail Operations · Powered by Databricks
+              {ssoRequired ? 'Protected by Databricks SSO' : 'Enterprise Retail Operations · Local Dev'}
             </div>
             <h1 className="text-3xl xl:text-4xl font-extrabold tracking-tight leading-[1.15] text-white">
               Intelligent returns triage,{' '}
@@ -140,7 +152,6 @@ export function AuthGate({ meta, initialEmail, onComplete }) {
           </div>
         </div>
 
-        {/* Footer Badges */}
         <div className="relative z-10 flex flex-wrap items-center gap-3 text-[11px] text-slate-400 pt-6 border-t border-white/10">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-emerald-400" />
@@ -149,7 +160,7 @@ export function AuthGate({ meta, initialEmail, onComplete }) {
           <span className="text-slate-600">·</span>
           <span className="inline-flex items-center gap-1.5">
             <Lock className="h-3 w-3 text-slate-400" />
-            Synthetic demo data only
+            {ssoRequired ? 'Workspace SSO enforced' : 'Local dev mode'}
           </span>
         </div>
       </div>
@@ -157,51 +168,77 @@ export function AuthGate({ meta, initialEmail, onComplete }) {
       {/* Right Interactive Auth Panel */}
       <div className="flex-1 flex items-center justify-center p-6 sm:p-10 lg:p-12">
         <div className="w-full max-w-2xl">
-          {/* Progress Dots */}
-          <div className="flex items-center justify-center lg:justify-start gap-3 mb-8">
-            <div className="flex items-center gap-2">
-              <span
-                className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold transition-all ${
-                  step === 'login'
-                    ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/30'
-                    : 'bg-emerald-500 text-white'
-                }`}
+          {ssoBlocked ? (
+            /* Strictly block unauthenticated access in Databricks Apps mode */
+            <div className="card-surface p-8 sm:p-10 animate-scale-in max-w-md mx-auto lg:mx-0 text-center space-y-5">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 ring-1 ring-rose-200">
+                <ShieldAlert className="h-7 w-7" />
+              </div>
+              <div>
+                <h2 className="text-2xl font-extrabold tracking-tight text-slate-900">Databricks SSO Required</h2>
+                <p className="mt-2 text-sm text-slate-500 leading-relaxed">
+                  Only authorized users signed in through Databricks workspace SSO with access to this app can continue.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 hover:from-indigo-700 hover:to-violet-700 transition-all"
               >
-                {step === 'role' ? <CheckCircle2 className="h-4 w-4" /> : '1'}
-              </span>
-              <span className={`text-xs font-semibold ${step === 'login' ? 'text-slate-900' : 'text-emerald-700'}`}>
-                Sign in
-              </span>
+                <LogIn className="h-4 w-4" />
+                Retry Databricks SSO Sign-In
+              </button>
+              <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-3 text-[11px] text-slate-500">
+                Manual email entry is disabled in production to prevent unauthorized access.
+              </div>
             </div>
-            <div className={`h-0.5 w-10 rounded-full ${step === 'role' ? 'bg-indigo-500' : 'bg-slate-200'}`} />
-            <div className="flex items-center gap-2">
-              <span
-                className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold transition-all ${
-                  step === 'role'
-                    ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/30'
-                    : 'bg-slate-200 text-slate-500'
-                }`}
+          ) : signedOut && ssoAuthenticated ? (
+            /* Clean signed-out confirmation in SSO mode — NEVER shows a spoofable email box */
+            <div className="card-surface p-8 sm:p-10 animate-scale-in max-w-md mx-auto lg:mx-0 space-y-5">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 ring-1 ring-emerald-200">
+                <BadgeCheck className="h-6 w-6" />
+              </div>
+              <div>
+                <h2 className="text-2xl font-extrabold tracking-tight text-slate-900">Session locked</h2>
+                <p className="mt-1.5 text-sm text-slate-500 leading-relaxed">
+                  Your ReturnFlow workspace session was cleared. Your verified Databricks SSO identity is:
+                </p>
+              </div>
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 flex items-center gap-3">
+                <ShieldCheck className="h-5 w-5 text-emerald-600 shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-emerald-900 truncate">{authUser.email}</div>
+                  <div className="text-[11px] text-emerald-700">Verified by Databricks Workspace SSO</div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onReenterSso}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 hover:from-indigo-700 hover:to-violet-700 transition-all"
               >
-                2
-              </span>
-              <span className={`text-xs font-semibold ${step === 'role' ? 'text-slate-900' : 'text-slate-400'}`}>
-                Select access role
-              </span>
+                Continue as {authUser.email.split('@')[0]}
+                <ArrowRight className="h-4 w-4" />
+              </button>
+              <p className="text-[11px] text-slate-400 leading-relaxed">
+                To switch to a different user account, sign out of your Databricks workspace in the top-right menu and reopen this app.
+              </p>
             </div>
-          </div>
-
-          {step === 'login' ? (
+          ) : step === 'login' && !ssoRequired && !ssoAuthenticated ? (
+            /* Local Dev Mode (SQLite only) */
             <div className="card-surface p-8 sm:p-10 animate-scale-in max-w-md mx-auto lg:mx-0">
-              <div className="mb-7">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700 ring-1 ring-amber-600/20 mb-4">
+                Local Dev Mode (SQLite)
+              </div>
+              <div className="mb-6">
                 <h2 className="text-2xl font-extrabold tracking-tight text-slate-900">Sign in to ReturnFlow</h2>
                 <p className="mt-1.5 text-sm text-slate-500">
-                  Enter your organization email to continue and choose your access role.
+                  Enter a local developer email to test roles. On Databricks Apps, free-text login is disabled and SSO is strictly enforced.
                 </p>
               </div>
 
-              <form onSubmit={handleLoginSubmit} className="space-y-5">
+              <form onSubmit={handleLocalLoginSubmit} className="space-y-5">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-2">Work Email Address</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-2">Developer Email</label>
                   <div className="relative">
                     <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
                     <input
@@ -225,24 +262,18 @@ export function AuthGate({ meta, initialEmail, onComplete }) {
 
                 <button
                   type="submit"
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 hover:from-indigo-700 hover:to-violet-700 active:scale-[0.99] transition-all"
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 hover:from-indigo-700 hover:to-violet-700 transition-all"
                 >
                   Continue to Role Selection
                   <ArrowRight className="h-4 w-4" />
                 </button>
               </form>
-
-              <div className="mt-6 rounded-xl bg-slate-50 border border-slate-200/70 p-3.5 flex items-start gap-2.5 text-[11px] text-slate-500">
-                <ShieldCheck className="h-4 w-4 text-indigo-500 shrink-0 mt-0.5" />
-                <span>
-                  Demo identity sign-in for the hackathon workspace. Permissions and data visibility are enforced strictly by the selected role on the backend.
-                </span>
-              </div>
             </div>
           ) : (
+            /* Step 2: Verified Role Selection */
             <div className="space-y-6 animate-fade-in">
-              <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
-                <div>
+              <div>
+                {!ssoAuthenticated && !ssoRequired && (
                   <button
                     onClick={() => setStep('login')}
                     className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-indigo-600 mb-2 transition-colors"
@@ -250,14 +281,21 @@ export function AuthGate({ meta, initialEmail, onComplete }) {
                     <ArrowLeft className="h-3.5 w-3.5" />
                     Change email
                   </button>
-                  <h2 className="text-2xl font-extrabold tracking-tight text-slate-900">Choose your workspace role</h2>
-                  <p className="mt-1 text-sm text-slate-500">
-                    Signed in as <strong className="text-slate-800">{email}</strong>. Select one role to enter with its exact permissions.
-                  </p>
-                </div>
+                )}
+
+                {ssoAuthenticated && (
+                  <div className="inline-flex items-center gap-2 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-semibold text-emerald-800 mb-3">
+                    <BadgeCheck className="h-4 w-4 text-emerald-600" />
+                    Verified via Databricks SSO: <span className="font-mono">{authUser.email}</span>
+                  </div>
+                )}
+
+                <h2 className="text-2xl font-extrabold tracking-tight text-slate-900">Choose your workspace role</h2>
+                <p className="mt-1 text-sm text-slate-500">
+                  Signed in as <strong className="text-slate-800">{verifiedEmail}</strong>. Select one role to enter with its exact permissions.
+                </p>
               </div>
 
-              {/* 2x2 Interactive Role Cards */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {roles.map((r) => {
                   const visual = ROLE_VISUALS[r.key] || ROLE_VISUALS.customer_service
@@ -274,7 +312,6 @@ export function AuthGate({ meta, initialEmail, onComplete }) {
                           : 'bg-white/90 border-slate-200/80 hover:border-indigo-300 hover:bg-white hover:shadow-card'
                       }`}
                     >
-                      {/* Selection Indicator */}
                       <div
                         className={`absolute top-4 right-4 flex h-6 w-6 items-center justify-center rounded-full border-2 transition-all ${
                           isSelected
@@ -328,16 +365,17 @@ export function AuthGate({ meta, initialEmail, onComplete }) {
                 })}
               </div>
 
-              {/* Enter Action Bar */}
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2">
                 <div className="text-xs text-slate-500">
-                  You can switch roles or sign out anytime from the bottom of the workspace menu.
+                  {ssoAuthenticated
+                    ? 'Authenticated by Databricks Apps SSO. Switch roles anytime from the sidebar.'
+                    : 'Local dev mode. Switch roles or sign out anytime from the sidebar.'}
                 </div>
                 <button
                   type="button"
                   onClick={handleEnter}
                   disabled={!selectedRole}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 hover:from-indigo-700 hover:to-violet-700 active:scale-[0.99] transition-all disabled:opacity-50"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 hover:from-indigo-700 hover:to-violet-700 transition-all disabled:opacity-50"
                 >
                   Enter Workspace
                   <ArrowRight className="h-4 w-4" />

@@ -1,6 +1,6 @@
 {
   "happy_path": {
-    "request_id": "RET-6A484B4A",
+    "request_id": "RET-ED410833",
     "status": "COMPLETED",
     "classification": "STANDARD_RETURN",
     "risk_score": 10,
@@ -15,7 +15,7 @@
     ]
   },
   "exception_reject": {
-    "request_id": "RET-1CADF683",
+    "request_id": "RET-70766C49",
     "status": "REJECTED",
     "flags": [
       "OUTSIDE_WINDOW",
@@ -32,6 +32,6 @@
     "total": 4,
     "pending_approval": 0,
     "exception_rate": 75.0,
-    "bottleneck_status": "COMPLETED"
+    "bottleneck_status": "NEEDS_INFO"
   }
 }

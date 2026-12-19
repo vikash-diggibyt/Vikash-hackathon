@@ -29,6 +29,7 @@ async function request(path, options = {}, role) {
 }
 
 export const api = {
+  getAuthMe: () => request('/api/auth/me'),
   getMeta: () => request('/api/meta'),
   previewExtract: (rawText) =>
     request('/api/extract/preview', {

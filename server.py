@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import FastAPI, File, Header, HTTPException, Query, UploadFile
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -64,11 +64,75 @@ class DecisionPayload(BaseModel):
     note: str
 
 
+def _sso_required() -> bool:
+    explicit = os.getenv("REQUIRE_DATABRICKS_SSO", "").strip().lower()
+    if explicit in {"1", "true", "yes"}:
+        return True
+    if explicit in {"0", "false", "no"}:
+        return False
+    return STORE_BACKEND == "databricks"
+
+
+def _extract_sso_user(request: Request) -> Dict[str, Any]:
+    email = (
+        request.headers.get("x-forwarded-email")
+        or request.headers.get("x-forwarded-preferred-username")
+        or ""
+    ).strip()
+    username = (
+        request.headers.get("x-forwarded-user")
+        or email
+    ).strip()
+    has_token = bool(request.headers.get("x-forwarded-access-token"))
+    if email or username:
+        resolved_email = email or username
+        allowed_domains_raw = os.getenv("ALLOWED_EMAIL_DOMAINS", "").strip()
+        if allowed_domains_raw:
+            allowed_domains = {d.strip().lower() for d in allowed_domains_raw.split(",") if d.strip()}
+            domain = resolved_email.split("@")[-1].lower() if "@" in resolved_email else ""
+            if domain not in allowed_domains:
+                raise HTTPException(
+                    status_code=403,
+                    detail=f"Email domain '{domain}' is not authorized for this application.",
+                )
+        return {
+            "authenticated": True,
+            "email": resolved_email,
+            "display_name": resolved_email.split("@")[0].replace(".", " ").title(),
+            "auth_mode": "databricks_sso",
+            "has_gateway_token": has_token,
+            "sso_required": _sso_required(),
+        }
+    return {
+        "authenticated": False,
+        "email": None,
+        "display_name": None,
+        "auth_mode": "databricks_sso" if _sso_required() else "local_dev",
+        "has_gateway_token": has_token,
+        "sso_required": _sso_required(),
+    }
+
+
+def require_auth(request: Request) -> Dict[str, Any]:
+    user = _extract_sso_user(request)
+    if _sso_required() and not user["authenticated"]:
+        raise HTTPException(
+            status_code=401,
+            detail="Databricks SSO authentication is required. Open this app through your Databricks workspace.",
+        )
+    return user
+
+
 def _resolve_role(x_role: Optional[str]) -> str:
     role = (x_role or "customer_service").strip()
     if role not in ROLES:
         raise HTTPException(status_code=403, detail=f"Unknown role: {role}")
     return role
+
+
+@app.get("/api/auth/me")
+def auth_me(request: Request) -> Dict[str, Any]:
+    return _extract_sso_user(request)
 
 
 @app.get("/api/health")
@@ -79,11 +143,12 @@ def health() -> Dict[str, Any]:
         "backend": STORE_BACKEND,
         "model": os.getenv("DATABRICKS_MODEL", "") or "deterministic_fallback",
         "as_of_date": AS_OF_DATE.isoformat(),
+        "sso_required": _sso_required(),
     }
 
 
 @app.get("/api/meta")
-def meta() -> Dict[str, Any]:
+def meta(user: Dict[str, Any] = Depends(require_auth)) -> Dict[str, Any]:
     return {
         "title": APP_TITLE,
         "backend": STORE_BACKEND,
@@ -92,6 +157,8 @@ def meta() -> Dict[str, Any]:
         "table_prefix": UC_TABLE_PREFIX,
         "model": os.getenv("DATABRICKS_MODEL", "") or "deterministic_fallback",
         "as_of_date": AS_OF_DATE.isoformat(),
+        "sso_required": _sso_required(),
+        "auth_user": user,
         "roles": [
             {
                 "key": key,
@@ -107,12 +174,18 @@ def meta() -> Dict[str, Any]:
 
 
 @app.post("/api/extract/preview")
-def extract_preview(payload: PreviewPayload) -> Dict[str, Any]:
+def extract_preview(
+    payload: PreviewPayload,
+    user: Dict[str, Any] = Depends(require_auth),
+) -> Dict[str, Any]:
     return get_service().preview_request(payload.raw_text or "")
 
 
 @app.post("/api/extract/upload")
-async def extract_upload(file: UploadFile = File(...)) -> Dict[str, Any]:
+async def extract_upload(
+    file: UploadFile = File(...),
+    user: Dict[str, Any] = Depends(require_auth),
+) -> Dict[str, Any]:
     filename = file.filename or "document.txt"
     allowed = (".txt", ".eml", ".md", ".csv", ".json", ".log")
     if not filename.lower().endswith(allowed):
@@ -132,12 +205,16 @@ async def extract_upload(file: UploadFile = File(...)) -> Dict[str, Any]:
 
 
 @app.get("/api/reference/orders")
-def reference_orders() -> Dict[str, List[Dict[str, Any]]]:
+def reference_orders(
+    user: Dict[str, Any] = Depends(require_auth),
+) -> Dict[str, List[Dict[str, Any]]]:
     return {"orders": get_service().list_orders()}
 
 
 @app.get("/api/reference/policies")
-def reference_policies() -> Dict[str, List[Dict[str, Any]]]:
+def reference_policies(
+    user: Dict[str, Any] = Depends(require_auth),
+) -> Dict[str, List[Dict[str, Any]]]:
     return {"policies": get_service().list_policies()}
 
 
@@ -146,6 +223,7 @@ def submit_case(
     payload: SubmitPayload,
     x_role: Optional[str] = Header(default=None),
     x_forwarded_access_token: Optional[str] = Header(default=None),
+    user: Dict[str, Any] = Depends(require_auth),
 ) -> Dict[str, Any]:
     role = _resolve_role(x_role)
     raw_text = payload.raw_text.strip()
@@ -165,7 +243,10 @@ def submit_case(
 
 
 @app.get("/api/cases")
-def list_cases(x_role: Optional[str] = Header(default=None)) -> Dict[str, Any]:
+def list_cases(
+    x_role: Optional[str] = Header(default=None),
+    user: Dict[str, Any] = Depends(require_auth),
+) -> Dict[str, Any]:
     role = _resolve_role(x_role)
     try:
         rows = get_service().list_cases(role)
@@ -178,6 +259,7 @@ def list_cases(x_role: Optional[str] = Header(default=None)) -> Dict[str, Any]:
 def get_case(
     request_id: str,
     x_role: Optional[str] = Header(default=None),
+    user: Dict[str, Any] = Depends(require_auth),
 ) -> Dict[str, Any]:
     role = _resolve_role(x_role)
     try:
@@ -192,6 +274,7 @@ def decide_case(
     request_id: str,
     payload: DecisionPayload,
     x_role: Optional[str] = Header(default=None),
+    user: Dict[str, Any] = Depends(require_auth),
 ) -> Dict[str, Any]:
     role = _resolve_role(x_role)
     try:
@@ -207,6 +290,7 @@ def decide_case(
 def export_case_audit_csv(
     request_id: str,
     x_role: Optional[str] = Header(default=None),
+    user: Dict[str, Any] = Depends(require_auth),
 ) -> StreamingResponse:
     role = _resolve_role(x_role)
     try:
@@ -234,6 +318,7 @@ def export_case_audit_csv(
 def list_audit(
     request_id: Optional[str] = Query(default=None),
     x_role: Optional[str] = Header(default=None),
+    user: Dict[str, Any] = Depends(require_auth),
 ) -> Dict[str, Any]:
     role = _resolve_role(x_role)
     try:
@@ -244,7 +329,10 @@ def list_audit(
 
 
 @app.get("/api/dashboard")
-def dashboard(x_role: Optional[str] = Header(default=None)) -> Dict[str, Any]:
+def dashboard(
+    x_role: Optional[str] = Header(default=None),
+    user: Dict[str, Any] = Depends(require_auth),
+) -> Dict[str, Any]:
     role = _resolve_role(x_role)
     try:
         return get_service().dashboard(role)

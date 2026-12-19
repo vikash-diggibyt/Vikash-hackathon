@@ -24,7 +24,7 @@ The original participant tables remain in `vikash_kumar.returns_desk`.
 | Column | Type | Unit / notes |
 | --- | --- | --- |
 | `order_id` | TEXT | Primary key, format `ORD-####` |
-| `store_id` | TEXT | `S01` or `S02` |
+| `store_id` | TEXT | Store id such as `S01`. Demo volume uses `S01` through `S520`. |
 | `customer_id` | TEXT | Synthetic customer id |
 | `customer_name` | TEXT | Synthetic name |
 | `sku` | TEXT | Product SKU |
@@ -34,7 +34,7 @@ The original participant tables remain in `vikash_kumar.returns_desk`.
 | `receipt_present` | INTEGER / BOOLEAN | `1` present, `0` missing |
 | `payment_method` | TEXT | `CARD` or `UPI` |
 
-Seeded orders: `ORD-1001` through `ORD-1007`.
+Seeded orders: `ORD-1001` through `ORD-1007` for the scripted demo, plus `ORD-2001` onward for volume. The deployed tables hold at least 500 orders.
 
 ## `return_policies`
 
@@ -52,6 +52,9 @@ Seeded orders: `ORD-1001` through `ORD-1007`.
 | --- | ---: | ---: | ---: | --- |
 | `S01` | 30 days | 150.00 | 2 | Yes |
 | `S02` | 14 days | 100.00 | 2 | Yes |
+| `S03`–`S520` | 30 days, or 21 days when the store number is divisible by 5 | 150.00, or 120.00 for the 21-day stores | 2 | Yes |
+
+The deployed policy table has one row per store so the demo catalog can show 500+ policies.
 
 ## `return_requests`
 

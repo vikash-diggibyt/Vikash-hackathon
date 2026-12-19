@@ -244,6 +244,7 @@ class DatabricksStore:
             statement=statement,
             parameters=self._parameters(params),
             wait_timeout="50s",
+            row_limit=20000,
         )
         statement_id = response.statement_id
         while response.status and response.status.state in (StatementState.PENDING, StatementState.RUNNING):
@@ -262,12 +263,24 @@ class DatabricksStore:
         if not response.manifest or not response.manifest.schema or not response.manifest.schema.columns:
             return []
         columns = [col.name for col in response.manifest.schema.columns]
-        data = (response.result.data_array if response.result else None) or []
+        data = self._result_rows(response)
         rows = []
         for raw in data:
             row = {columns[i]: _coerce_value(columns[i], raw[i] if i < len(raw) else None) for i in range(len(columns))}
             rows.append(row)
         return rows
+
+    def _result_rows(self, response) -> List[List[Any]]:
+        data: List[List[Any]] = []
+        result = response.result
+        statement_id = response.statement_id
+        while result:
+            data.extend(result.data_array or [])
+            next_index = result.next_chunk_index
+            if next_index is None or not statement_id:
+                break
+            result = self._client.statement_execution.get_statement_result_chunk_n(statement_id, next_index)
+        return data
 
     def _execute(self, statement: str, params: Optional[Dict[str, Any]] = None) -> None:
         self._run(statement, params)

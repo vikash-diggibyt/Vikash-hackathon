@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
-import { CheckCircle2, AlertTriangle, XCircle, X, Menu } from 'lucide-react'
+import { CheckCircle2, AlertTriangle, XCircle, X, Menu, Loader2 } from 'lucide-react'
 import { api } from './api'
 import { AuthGate } from './pages/AuthGate'
 import { Sidebar } from './components/Sidebar'
@@ -41,9 +41,12 @@ function defaultPageForRole(rm) {
 }
 
 export default function App() {
+  const [authUser, setAuthUser] = useState(null)
+  const [authLoading, setAuthLoading] = useState(true)
+  const [signedOut, setSignedOut] = useState(false)
+
   const [meta, setMeta] = useState(null)
   const [session, setSession] = useState(loadSession) // { email, role } | null
-  const [authInitialEmail, setAuthInitialEmail] = useState('')
   const [activePage, setActivePage] = useState(() => loadSavedPage() || 'queue')
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
 
@@ -70,19 +73,67 @@ export default function App() {
     }, 4500)
   }, [])
 
-  const role = session?.role || null
-  const roleMeta = meta?.roles?.find((r) => r.key === role)
-
-  // Initial metadata & reference catalog load
+  // Step 1: Verify Databricks SSO identity BEFORE loading app data
   useEffect(() => {
-    Promise.all([api.getMeta(), api.listOrders(), api.listPolicies()])
-      .then(([m, o, p]) => {
+    let active = true
+    async function bootstrap() {
+      try {
+        const me = await api.getAuthMe()
+        if (!active) return
+        setAuthUser(me)
+
+        // If SSO is required and user isn't verified, clear any stale client session & stop.
+        if (me.sso_required && !me.authenticated) {
+          setSession(null)
+          try {
+            sessionStorage.removeItem(SESSION_KEY)
+            sessionStorage.removeItem(PAGE_KEY)
+          } catch {
+            // ignore
+          }
+          setAuthLoading(false)
+          return
+        }
+
+        // If SSO is authenticated, always bind session email to the verified SSO email.
+        if (me.authenticated && me.email) {
+          setSession((prev) => {
+            if (!prev) return null
+            if (prev.email === me.email) return prev
+            const updated = { ...prev, email: me.email }
+            try {
+              sessionStorage.setItem(SESSION_KEY, JSON.stringify(updated))
+            } catch {
+              // ignore
+            }
+            return updated
+          })
+        }
+
+        const [m, o, p] = await Promise.all([
+          api.getMeta(),
+          api.listOrders(),
+          api.listPolicies(),
+        ])
+        if (!active) return
         setMeta(m)
         setOrders(o.orders || [])
         setPolicies(p.policies || [])
-      })
-      .catch((err) => notify('error', `Failed to load app metadata: ${err.message}`))
+      } catch (err) {
+        if (!active) return
+        notify('error', `Authentication or metadata check failed: ${err.message}`)
+      } finally {
+        if (active) setAuthLoading(false)
+      }
+    }
+    bootstrap()
+    return () => {
+      active = false
+    }
   }, [notify])
+
+  const role = session?.role || null
+  const roleMeta = meta?.roles?.find((r) => r.key === role)
 
   const loadCases = useCallback(
     async (targetRole) => {
@@ -153,9 +204,10 @@ export default function App() {
   }, [session?.role, meta, loadCases, loadDashboard, loadAudit])
 
   function handleAuthComplete({ email, role: chosenRole }) {
-    const next = { email, role: chosenRole }
+    const trustedEmail = authUser?.authenticated && authUser?.email ? authUser.email : email
+    const next = { email: trustedEmail, role: chosenRole }
     setSession(next)
-    setAuthInitialEmail('')
+    setSignedOut(false)
     setSelectedCase(null)
     try {
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(next))
@@ -174,8 +226,8 @@ export default function App() {
   }
 
   function handleSwitchRole() {
-    setAuthInitialEmail(session?.email || '')
     setSession(null)
+    setSignedOut(false)
     setSelectedCase(null)
     setMobileNavOpen(false)
     try {
@@ -187,8 +239,8 @@ export default function App() {
   }
 
   function handleSignOut() {
-    setAuthInitialEmail('')
     setSession(null)
+    setSignedOut(true)
     setSelectedCase(null)
     setMobileNavOpen(false)
     try {
@@ -237,13 +289,24 @@ export default function App() {
     setActivePage('submit')
   }
 
-  // Upfront Login & Role Selection Gate
-  if (!session) {
+  if (authLoading) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-[#F4F5F9] gap-3 text-slate-600">
+        <Loader2 className="h-7 w-7 animate-spin text-indigo-600" />
+        <p className="text-sm font-medium">Verifying Databricks SSO identity…</p>
+      </div>
+    )
+  }
+
+  // Upfront SSO / Role Selection Gate
+  if (!session || (authUser?.sso_required && !authUser?.authenticated)) {
     return (
       <>
         <AuthGate
           meta={meta}
-          initialEmail={authInitialEmail}
+          authUser={authUser}
+          signedOut={signedOut}
+          onReenterSso={() => setSignedOut(false)}
           onComplete={handleAuthComplete}
         />
         {toast && (
@@ -258,7 +321,6 @@ export default function App() {
     )
   }
 
-  // Compute safe page so restricted screens never even flash during reload
   const effectivePage =
     activePage === 'dashboard' && roleMeta && !roleMeta.can_dashboard
       ? defaultPageForRole(roleMeta)
