@@ -15,6 +15,8 @@ from pydantic import BaseModel, Field
 from returns_desk.config import (
     APP_TITLE,
     AS_OF_DATE,
+    LAKEVIEW_DASHBOARD_URL,
+    LAKEVIEW_EDIT_URL,
     ROLES,
     SAMPLE_REQUESTS,
     STORE_BACKEND,
@@ -159,6 +161,8 @@ def meta(user: Dict[str, Any] = Depends(require_auth)) -> Dict[str, Any]:
         "as_of_date": AS_OF_DATE.isoformat(),
         "sso_required": _sso_required(),
         "auth_user": user,
+        "bi_dashboard_url": LAKEVIEW_DASHBOARD_URL,
+        "bi_dashboard_edit_url": LAKEVIEW_EDIT_URL,
         "roles": [
             {
                 "key": key,

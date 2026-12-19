@@ -31,6 +31,7 @@ import {
   ShieldCheck,
   XCircle,
   Ban,
+  ExternalLink,
 } from 'lucide-react'
 import { StatusPill, PriorityBadge, RiskRingMini } from '../components/Badges'
 import { STATUS_META, formatCurrency, formatFlag } from '../utils'
@@ -101,7 +102,7 @@ function KpiCard({ index, title, valueNode, subtitle, icon: Icon, accent = 'indi
   )
 }
 
-export function DashboardPage({ data, loading, roleMeta, onRefresh, onOpenCase }) {
+export function DashboardPage({ data, loading, roleMeta, biDashboardUrl, biDashboardEditUrl, onRefresh, onOpenCase }) {
   const [storeFilter, setStoreFilter] = useState('ALL')
   const [priorityFilter, setPriorityFilter] = useState('ALL')
   const [statusFilter, setStatusFilter] = useState('ALL')
@@ -369,21 +370,43 @@ export function DashboardPage({ data, loading, roleMeta, onRefresh, onOpenCase }
               Click any chart bar, donut slice, or filter pill below to slice every KPI and queue item in real time.
             </p>
           </div>
-          <div className="flex items-center gap-2 self-start md:self-auto">
+          <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
             {hasFilters && (
               <motion.button
                 initial={{ opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1 }}
                 onClick={resetFilters}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400/20 px-3.5 py-2.5 text-xs font-semibold text-amber-200 ring-1 ring-amber-300/30 hover:bg-amber-400/30 transition-all"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400/20 px-3.5 py-2.5 text-xs font-semibold text-amber-200 ring-1 ring-amber-300/30 hover:bg-amber-400/30 transition-all whitespace-nowrap"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Reset Filters
               </motion.button>
             )}
+            {biDashboardUrl && (
+              <a
+                href={biDashboardUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-xl bg-indigo-500/90 px-4 py-2.5 text-xs font-semibold text-white ring-1 ring-white/25 hover:bg-indigo-400 transition-all whitespace-nowrap shadow-md"
+              >
+                Open Databricks AI/BI
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            )}
+            {biDashboardEditUrl && (
+              <a
+                href={biDashboardEditUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Edit Lakeview Dashboard in Databricks"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-2.5 text-xs font-semibold text-slate-200 ring-1 ring-white/20 hover:bg-white/20 transition-all whitespace-nowrap"
+              >
+                Edit BI
+              </a>
+            )}
             <button
               onClick={onRefresh}
-              className="inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-xs font-semibold text-white ring-1 ring-white/20 backdrop-blur-sm hover:bg-white/20 transition-all"
+              className="inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-xs font-semibold text-white ring-1 ring-white/20 backdrop-blur-sm hover:bg-white/20 transition-all whitespace-nowrap"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
               Refresh

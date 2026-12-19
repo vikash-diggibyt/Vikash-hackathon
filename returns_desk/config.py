@@ -12,6 +12,15 @@ UC_TABLE_PREFIX = os.getenv("UC_TABLE_PREFIX", "")
 STORE_BACKEND = os.getenv("STORE_BACKEND", "sqlite").lower()
 SQLITE_PATH = os.getenv("SQLITE_PATH", os.path.join(os.path.dirname(__file__), "..", "data", "returns_desk.db"))
 
+LAKEVIEW_DASHBOARD_URL = os.getenv(
+    "LAKEVIEW_DASHBOARD_URL",
+    "https://diggibyte.databricks.com/dashboardsv3/01f1fb80bd631e8da5ebcaa5b2cdb199/published?o=7474644116043573",
+)
+LAKEVIEW_EDIT_URL = os.getenv(
+    "LAKEVIEW_EDIT_URL",
+    "https://diggibyte.databricks.com/sql/dashboardsv3/01f1fb80bd631e8da5ebcaa5b2cdb199",
+)
+
 ROLES = {
     "customer_service": {
         "label": "Customer Service",

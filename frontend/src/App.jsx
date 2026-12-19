@@ -420,6 +420,8 @@ export default function App() {
               data={dashboardData}
               loading={dashboardLoading}
               roleMeta={roleMeta}
+              biDashboardUrl={meta?.bi_dashboard_url}
+              biDashboardEditUrl={meta?.bi_dashboard_edit_url}
               onRefresh={() => loadDashboard(role)}
               onOpenCase={openCase}
             />
